@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Activity, AudioLines, CircleHelp, Expand, Pause, Play, RotateCcw, SlidersHorizontal, Sparkles, Upload, Volume2, Waves } from 'lucide-react';
+import { Activity, AudioLines, Camera, CircleHelp, CircleStop, Expand, Pause, Play, RotateCcw, SlidersHorizontal, Sparkles, Upload, Video, Volume2, Waves } from 'lucide-react';
 
 type Mode = 'singularity' | 'ripple' | 'vortex';
 const vertexShader = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }';
@@ -52,7 +52,7 @@ export default function App(){
  const audioRef=useRef<any>(null),fileRef=useRef<HTMLInputElement>(null),audioEl=useRef<HTMLAudioElement>(null);
  const [mode,setMode]=useState<Mode>('singularity'),[playing,setPlaying]=useState(false),[fileName,setFileName]=useState('No audio source');
  const [params,setParams]=useState({scale:4.2,warp:1,density:1}),[metrics,setMetrics]=useState({bass:0,mid:0,high:0,energy:0});
- const [volume,setVolume]=useState(75),[time,setTime]=useState(0),[duration,setDuration]=useState(0),[ready,setReady]=useState(false);
+ const [volume,setVolume]=useState(75),[time,setTime]=useState(0),[duration,setDuration]=useState(0),[ready,setReady]=useState(false),[recording,setRecording]=useState(false);\n const recorderRef=useRef<MediaRecorder|null>(null),chunksRef=useRef<Blob[]>([]);
  const onMetrics=useCallback((m:any)=>setMetrics(m),[]);
  const setupAudio=()=>{if(!audioEl.current||audioRef.current)return;const ctx=new AudioContext(),source=ctx.createMediaElementSource(audioEl.current),analyser=ctx.createAnalyser();analyser.fftSize=1024;analyser.smoothingTimeConstant=.82;source.connect(analyser);analyser.connect(ctx.destination);audioRef.current={ctx,analyser,source};};
  const toggle=async()=>{if(!audioEl.current)return;setupAudio();if(audioRef.current?.ctx.state==='suspended')await audioRef.current.ctx.resume();if(audioEl.current.paused){await audioEl.current.play();setPlaying(true);}else{audioEl.current.pause();setPlaying(false);}};
@@ -61,6 +61,16 @@ export default function App(){
  useEffect(()=>{if(audioEl.current)audioEl.current.volume=volume/100;},[volume]);
  const fmt=(n:number)=>Math.floor(n/60).toString().padStart(2,'0')+':'+Math.floor(n%60).toString().padStart(2,'0');
  const fullscreen=()=>{const el=document.querySelector('.stage');if(!document.fullscreenElement)el?.requestFullscreen?.();else document.exitFullscreen?.();};
+ const snapshot=()=>{const canvas=document.querySelector('.visual-canvas canvas') as HTMLCanvasElement|null;if(!canvas)return;const a=document.createElement('a');a.download='form-visual.png';a.href=canvas.toDataURL('image/png');a.click();};
+ const toggleRecording=()=>{const canvas=document.querySelector('.visual-canvas canvas') as HTMLCanvasElement|null;if(!canvas)return;
+  if(recording){recorderRef.current?.stop();setRecording(false);return;}
+  if(!('MediaRecorder' in window)||!canvas.captureStream){alert('Запись видео не поддерживается этим браузером. Попробуйте Chrome или Edge.');return;}
+  const stream=canvas.captureStream(60);const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  const recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);chunksRef.current=[];
+  recorder.ondataavailable=e=>{if(e.data.size)chunksRef.current.push(e.data);};
+  recorder.onstop=()=>{const blob=new Blob(chunksRef.current,{type:recorder.mimeType||'video/webm'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='form-visual.webm';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);stream.getTracks().forEach(t=>t.stop());};
+  recorderRef.current=recorder;recorder.start(250);setRecording(true);
+ };
  return <main className="app-shell">
   <header className="topbar"><a className="brand" href="#"><span className="brand-mark">F</span><span>FORM<span className="brand-muted"> / LAB</span></span></a><div className="top-meta"><i className="status-dot"/> EXPERIMENTAL VISUAL INSTRUMENT <b/> BUILD 001</div><button className="icon-button" title="About"><CircleHelp size={17}/></button></header>
   <section className="workspace"><aside className="sidebar">
@@ -80,7 +90,7 @@ export default function App(){
    {([{key:'scale',label:'FIELD SCALE',min:2,max:7,step:.1,unit:'×'},{key:'warp',label:'WARP INTENSITY',min:0,max:2.5,step:.05,unit:''},{key:'density',label:'INTERFERENCE',min:.5,max:2,step:.05,unit:'×'}] as const).map(x=><div className="control" key={x.key}><div className="control-label"><span>{x.label}</span><b>{params[x.key].toFixed(2)}{x.unit}</b></div><input type="range" min={x.min} max={x.max} step={x.step} value={params[x.key]} onChange={e=>setParams(p=>({...p,[x.key]:Number(e.target.value)}))}/></div>)}
    <div className="sidebar-foot"><span>MATHEMATICAL CORE <b>GLSL / 001</b></span><span>RENDER <b>WEBGL</b></span></div>
   </aside>
-  <section className="stage-column"><div className="stage-toolbar"><div><span className="stage-index">CANVAS / 001</span><span className="stage-title">{mode==='singularity'?'Radial singularity':mode==='ripple'?'Wave displacement':'Vortex lattice'}</span></div><div className="stage-actions"><span className="render-state"><i/> RENDERING</span><button className="icon-button" onClick={fullscreen}><Expand size={16}/></button><button className="icon-button" title="Parameters"><SlidersHorizontal size={16}/></button></div></div>
+  <section className="stage-column"><div className="stage-toolbar"><div><span className="stage-index">CANVAS / 001</span><span className="stage-title">{mode==='singularity'?'Radial singularity':mode==='ripple'?'Wave displacement':'Vortex lattice'}</span></div><div className="stage-actions"><span className="render-state"><i/> {recording?"RECORDING":"RENDERING"}</span><button className="icon-button" onClick={snapshot} title="Save PNG"><Camera size={16}/></button><button className={"icon-button "+(recording?"recording":"")} onClick={toggleRecording} title={recording?"Stop recording":"Record WebM"}>{recording?<CircleStop size={16}/>:<Video size={16}/>}</button><button className="icon-button" onClick={fullscreen}><Expand size={16}/></button></div></div>
    <div className="stage"><Visualizer audioRef={audioRef} mode={mode} params={params} onMetrics={onMetrics}/><div className="corner-readout"><span>FIELD ENERGY</span><b>{(metrics.energy*100).toFixed(1)}<small>%</small></b></div><div className="bottom-readout"><span>ƒ(x,y,t) = sin(r · ω + φ)</span><span>GPU / GLSL</span></div></div>
    <div className="metrics-strip">{([{key:'bass',label:'LOW / BASS'},{key:'mid',label:'MID / BODY'},{key:'high',label:'HIGH / AIR'}] as const).map(x=><div className="metric" key={x.key}><span><i className={'metric-dot '+x.key}/>{x.label}</span><div className="meter"><i style={{width:(metrics[x.key]*100)+'%'}}/></div><b>{Math.round(metrics[x.key]*100)}%</b></div>)}</div>
    <div className="formula-card"><div className="formula-heading"><span><AudioLines size={14}/> ACTIVE MODEL</span><span>REAL-TIME / AUDIO-REACTIVE</span></div><div className="formula-main">ΔP<sub>i,j</sub>(t) = k · r̂<sub>z</sub>(t) − <span>t / n! · [ 2√((n+1)!) · r̂ · b(t) / ‖b(t)‖² · b(t) − √((n+1)!) · r̂ ]</span></div><p>Procedural interference field · audio bands modulate radial energy, warp and microstructure.</p></div>
