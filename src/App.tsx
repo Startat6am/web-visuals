@@ -124,7 +124,7 @@ export default function App(){
   <header className="topbar"><a className="brand" href="#"><span className="brand-mark">F</span><span>FORM<span className="brand-muted"> / LAB</span></span></a><div className="top-meta"><i className="status-dot"/> EXPERIMENTAL VISUAL INSTRUMENT <b/> BUILD 001</div><button className="icon-button" title="About"><CircleHelp size={17}/></button></header>
   <section className="workspace"><aside className="sidebar">
    <div className="eyebrow">01 / GENERATIVE SYSTEM</div><h1>Shape the<br/><em>invisible.</em></h1><p className="intro">A mathematical playground for sound, geometry and emergent motion.</p>
-   <div className="section-label"><span>FIELD PRESETS</span><span>03</span></div>
+   <div className="section-label"><span>FIELD PRESETS</span><span>04</span></div>
    <div className="preset-list">
     <button className={'preset '+(mode==='singularity'?'active':'')} onClick={()=>setMode('singularity')}><i><Activity size={17}/></i><span><b>Singularity</b><small>Radial interference field</small></span><label>01</label></button>
     <button className={'preset '+(mode==='ripple'?'active':'')} onClick={()=>setMode('ripple')}><i><Waves size={17}/></i><span><b>Wave field</b><small>Displaced surface topology</small></span><label>02</label></button>
