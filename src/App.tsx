@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Activity, AudioLines, Camera, CircleHelp, CircleStop, Expand, Mic, MicOff, Pause, Play, RotateCcw, SlidersHorizontal, Sparkles, Upload, Video, Volume2, Waves } from 'lucide-react';
 
-type Mode = 'singularity' | 'ripple' | 'vortex';
+type Mode = 'singularity' | 'ripple' | 'vortex' | 'particles';
 const vertexShader = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }';
 const fragmentShader = [
 "precision highp float;",
@@ -63,22 +63,35 @@ const fragmentShader = [
 " gl_FragColor=vec4(col,1.0);",
 "}"
 ].join('\n');
+
+const particleVertexShader = [
+"precision highp float;","uniform float uTime,uBass,uMid,uHigh,uMorph,uBeat,uWarp,uK,uN;",
+"attribute float aSeed;","varying float vAlpha;","varying float vEnergy;",
+"float factorial(float n){float f=1.;for(int i=1;i<=8;i++){if(float(i)<=n)f*=float(i);}return f;}",
+"vec3 field(vec3 r,float t){vec3 rh=r/max(length(r),.0001);vec3 b=cos(r*t+vec3(t,-1.,-1.));float nf=factorial(uN+1.);vec3 proj=(dot(rh,b)/max(dot(b,b),.0001))*b;return uK*rh.z*rh-(t/max(factorial(uN),.0001))*(2.*sqrt(nf)*proj-sqrt(nf)*rh);}",
+"void main(){float t=uTime*.35;vec3 p=position;vec3 f=field(p,t+aSeed*.3);float orbit=.16*sin(t*(.7+uMid*2.)+aSeed*19.);float angle=atan(p.y,p.x)+orbit*(.5+uWarp)+uBeat*.45;float radius=length(p.xy);vec2 radial=vec2(cos(angle),sin(angle));p.xy=radial*(radius+sin(t*1.3+aSeed*31.)*(.018+uBass*.12+uBeat*.09));p.xy+=f.xy*(.025+uWarp*.035+uMorph*.09);p.z+=f.z*.035+sin(t+aSeed*27.)*(.02+uHigh*.1);vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;float size=(1.1+uHigh*2.8+uBeat*3.5)*(1.0+(.5+.5*sin(aSeed*90.+t*2.))*1.8);gl_PointSize=clamp(size*(1.8/-mv.z),1.0,9.0);vEnergy=clamp(length(f)*.12+uBass*.5+uBeat*.5,0.,1.);vAlpha=.28+.55*(.5+.5*sin(aSeed*50.+t*1.4))+uMid*.2;}",
+"].join('\\n');",
+"const particleFragmentShader = [",
+"precision highp float;","varying float vAlpha;","varying float vEnergy;",
+"void main(){vec2 q=gl_PointCoord-.5;float d=length(q);if(d>.5)discard;float glow=exp(-d*15.);float core=smoothstep(.22,.02,d);vec3 gold=vec3(1.,.72,.39);vec3 violet=vec3(.48,.62,1.);vec3 col=mix(gold,violet,clamp(vEnergy*.8,0.,1.));gl_FragColor=vec4(col*(.35+glow*.9+core*.8),vAlpha*(1.-smoothstep(.2,.5,d)));}",
+"].join('\\n');"
+].join("\n");
 function Visualizer({audioRef,mode,params,onMetrics}:{audioRef:any;mode:Mode;params:{scale:number;warp:number;density:number;k:number;n:number;sensitivity:number};onMetrics:(m:any)=>void}){
  const host=useRef<HTMLDivElement>(null),state=useRef<any>({}),paramsRef=useRef(params);paramsRef.current=params;
  useEffect(()=>{
   if(!host.current)return;const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
   const renderer=new THREE.WebGLRenderer({antialias:false,alpha:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));host.current.appendChild(renderer.domElement);
   const uniforms:any={uTime:{value:0},uResolution:{value:new THREE.Vector2(1,1)},uBass:{value:0},uMid:{value:0},uHigh:{value:0},uScale:{value:4.2},uWarp:{value:1},uDensity:{value:1},uMode:{value:0},uK:{value:1.0},uN:{value:2.0},uMorph:{value:0},uBeat:{value:0},uColorA:{value:new THREE.Color('#a77a4a')},uColorB:{value:new THREE.Color('#f0c58a')}};
-  const mat=new THREE.ShaderMaterial({vertexShader,fragmentShader,uniforms});scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),mat));
+  const mat=new THREE.ShaderMaterial({vertexShader,fragmentShader,uniforms});const plane=new THREE.Mesh(new THREE.PlaneGeometry(2,2),mat);scene.add(plane);const particleCount=110*110,positions=new Float32Array(particleCount*3),seeds=new Float32Array(particleCount);for(let i=0;i<particleCount;i++){const x=(i%110)/109*2-1,y=Math.floor(i/110)/109*2-1;positions[i*3]=x*.92;positions[i*3+1]=y*.92;positions[i*3+2]=.12;seeds[i]=Math.random();}const particleGeometry=new THREE.BufferGeometry();particleGeometry.setAttribute('position',new THREE.BufferAttribute(positions,3));particleGeometry.setAttribute('aSeed',new THREE.BufferAttribute(seeds,1));const particleMaterial=new THREE.ShaderMaterial({vertexShader:particleVertexShader,fragmentShader:particleFragmentShader,uniforms,transparent:true,depthTest:false,blending:THREE.AdditiveBlending});const particles=new THREE.Points(particleGeometry,particleMaterial);particles.visible=false;scene.add(particles);
   const resize=()=>{const w=host.current?.clientWidth||1,h=host.current?.clientHeight||1;renderer.setSize(w,h,false);uniforms.uResolution.value.set(w*renderer.getPixelRatio(),h*renderer.getPixelRatio());};
   const ro=new ResizeObserver(resize);ro.observe(host.current);resize();const clock=new THREE.Clock();let raf=0,frame=0,previousBass=0,beatPulse=0;const frequencyData=new Uint8Array(512);
   const draw=()=>{raf=requestAnimationFrame(draw);const t=clock.getElapsedTime();uniforms.uTime.value=t;const an=audioRef.current?.analyser;
    if(an){const d=frequencyData.subarray(0,an.frequencyBinCount);an.getByteFrequencyData(d);const avg=(a:number,b:number)=>{let s=0;for(let i=a;i<b&&i<d.length;i++)s+=d[i];return s/Math.max(1,b-a)/255;};const bass=avg(1,12),mid=avg(12,80),high=avg(80,220);const sensitivity=paramsRef.current.sensitivity;const rise=Math.max(0,bass-previousBass);previousBass=bass;beatPulse=Math.max(beatPulse*.91,Math.min(1,rise*7.5));uniforms.uBass.value+=(Math.min(1,bass*sensitivity)-uniforms.uBass.value)*.22;uniforms.uMid.value+=(Math.min(1,mid*sensitivity)-uniforms.uMid.value)*.16;uniforms.uHigh.value+=(Math.min(1,high*sensitivity)-uniforms.uHigh.value)*.24;uniforms.uBeat.value=beatPulse;uniforms.uMorph.value+=(Math.min(1,(bass*.48+mid*.34+high*.18)*sensitivity)-uniforms.uMorph.value)*.12;if(frame++%8===0)onMetrics({bass,mid,high,energy:(bass+mid+high)/3});}
    else{uniforms.uBass.value+=(.12+.08*Math.sin(t*1.2)-uniforms.uBass.value)*.03;uniforms.uMid.value=.13+.08*Math.sin(t*.8);uniforms.uHigh.value=.1+.06*Math.sin(t*1.8);uniforms.uBeat.value=.12+.1*Math.sin(t*2.4);uniforms.uMorph.value=.12+.08*Math.sin(t*.7);}
-   renderer.render(scene,camera);};draw();state.current=uniforms;
-  return()=>{cancelAnimationFrame(raf);ro.disconnect();mat.dispose();renderer.dispose();host.current?.removeChild(renderer.domElement);};
+   particles.visible=uniforms.uMode.value>2.5;plane.visible=!particles.visible;renderer.render(scene,camera);};draw();state.current=uniforms;
+  return()=>{cancelAnimationFrame(raf);ro.disconnect();mat.dispose();particleMaterial.dispose();particleGeometry.dispose();renderer.dispose();host.current?.removeChild(renderer.domElement);};
  },[audioRef,onMetrics]);
- useEffect(()=>{const u=state.current;if(!u.uScale)return;u.uScale.value=params.scale;u.uWarp.value=params.warp;u.uDensity.value=params.density;u.uK.value=params.k;u.uN.value=params.n;u.uMode.value=mode==='singularity'?0:mode==='ripple'?1:2;},[params,mode]);
+ useEffect(()=>{const u=state.current;if(!u.uScale)return;u.uScale.value=params.scale;u.uWarp.value=params.warp;u.uDensity.value=params.density;u.uK.value=params.k;u.uN.value=params.n;u.uMode.value=mode==='singularity'?0:mode==='ripple'?1:mode==='vortex'?2:3;},[params,mode]);
  return <div className="visual-canvas" ref={host}><div className="canvas-overlay"><span>LIVE FIELD / {mode.toUpperCase()}</span><span>GPU · GLSL</span></div></div>;
 }
 export default function App(){
@@ -118,6 +131,7 @@ export default function App(){
     <button className={'preset '+(mode==='singularity'?'active':'')} onClick={()=>setMode('singularity')}><i><Activity size={17}/></i><span><b>Singularity</b><small>Radial interference field</small></span><label>01</label></button>
     <button className={'preset '+(mode==='ripple'?'active':'')} onClick={()=>setMode('ripple')}><i><Waves size={17}/></i><span><b>Wave field</b><small>Displaced surface topology</small></span><label>02</label></button>
     <button className={'preset '+(mode==='vortex'?'active':'')} onClick={()=>setMode('vortex')}><i><Sparkles size={17}/></i><span><b>Vortex lattice</b><small>Nonlinear rotational flow</small></span><label>03</label></button>
+    <button className={'preset '+(mode==='particles'?'active':'')} onClick={()=>setMode('particles')}><i><Sparkles size={17}/></i><span><b>Particle flow</b><small>110 × 110 field tracers</small></span><label>04</label></button>
    </div>
    <div className="section-label audio-heading"><span>AUDIO INPUT</span><span className="live-tag">LIVE</span></div>
    <button className="upload-card" onClick={()=>fileRef.current?.click()}><i><Upload size={18}/></i><span><b>{ready?fileName:'Drop a track here'}</b><small>{ready?'Audio loaded · ready to play':'or browse files · MP3 / WAV / OGG'}</small></span><span>＋</span></button>
@@ -129,7 +143,7 @@ export default function App(){
    {([{key:'scale',label:'FIELD SCALE',min:2,max:7,step:.1,unit:'×'},{key:'warp',label:'WARP INTENSITY',min:0,max:2.5,step:.05,unit:''},{key:'density',label:'INTERFERENCE',min:.5,max:2,step:.05,unit:'×'},{key:'k',label:'FORMULA COEFFICIENT · k',min:0,max:3,step:.01,unit:''},{key:'n',label:'FACTORIAL ORDER · n',min:1,max:6,step:1,unit:''},{key:'sensitivity',label:'AUDIO MORPH AMOUNT',min:0,max:4,step:.05,unit:'×'}] as const).map(x=><div className="control" key={x.key}><div className="control-label"><span>{x.label}</span><b>{params[x.key].toFixed(x.key==='n'?0:2)}{x.unit}</b></div><input type="range" min={x.min} max={x.max} step={x.step} value={params[x.key]} onChange={e=>setParams(p=>({...p,[x.key]:Number(e.target.value)}))}/></div>)}
    <div className="sidebar-foot"><span>MATHEMATICAL CORE <b>GLSL / 001</b></span><span>RENDER <b>WEBGL</b></span></div>
   </aside>
-  <section className="stage-column"><div className="stage-toolbar"><div><span className="stage-index">CANVAS / 001</span><span className="stage-title">{mode==='singularity'?'Radial singularity':mode==='ripple'?'Wave displacement':'Vortex lattice'}</span></div><div className="stage-actions"><span className="render-state"><i/> {recording?"RECORDING":"RENDERING"}</span><button className="icon-button" onClick={snapshot} title="Save PNG"><Camera size={16}/></button><button className={"icon-button "+(recording?"recording":"")} onClick={toggleRecording} title={recording?"Stop recording":"Record WebM"}>{recording?<CircleStop size={16}/>:<Video size={16}/>}</button><button className="icon-button" onClick={fullscreen}><Expand size={16}/></button></div></div>
+  <section className="stage-column"><div className="stage-toolbar"><div><span className="stage-index">CANVAS / 001</span><span className="stage-title">{mode==='singularity'?'Radial singularity':mode==='ripple'?'Wave displacement':mode==='vortex'?'Vortex lattice':'Particle flow'}</span></div><div className="stage-actions"><span className="render-state"><i/> {recording?"RECORDING":"RENDERING"}</span><button className="icon-button" onClick={snapshot} title="Save PNG"><Camera size={16}/></button><button className={"icon-button "+(recording?"recording":"")} onClick={toggleRecording} title={recording?"Stop recording":"Record WebM"}>{recording?<CircleStop size={16}/>:<Video size={16}/>}</button><button className="icon-button" onClick={fullscreen}><Expand size={16}/></button></div></div>
    <div className="stage"><Visualizer audioRef={audioRef} mode={mode} params={params} onMetrics={onMetrics}/><div className="corner-readout"><span>FIELD ENERGY</span><b>{(metrics.energy*100).toFixed(1)}<small>%</small></b></div><div className="bottom-readout"><span>ΔP = k·r̂z·r̂ − (t/n!)·[2√((n+1)! )·proj(r̂,b) − √((n+1)! )·r̂]</span><span>GPU / GLSL</span></div></div>
    <div className="metrics-strip">{([{key:'bass',label:'LOW / BASS'},{key:'mid',label:'MID / BODY'},{key:'high',label:'HIGH / AIR'}] as const).map(x=><div className="metric" key={x.key}><span><i className={'metric-dot '+x.key}/>{x.label}</span><div className="meter"><i style={{width:(metrics[x.key]*100)+'%'}}/></div><b>{Math.round(metrics[x.key]*100)}%</b></div>)}</div>
    <div className="formula-card"><div className="formula-heading"><span><AudioLines size={14}/> ACTIVE MODEL</span><span>REAL-TIME / AUDIO-MORPHING</span></div><div className="formula-main">ΔP<sub>i,j</sub>(t) = k · r̂<sub>z</sub>(t) − <span>t / n! · [ 2√((n+1)!) · r̂ · b(t) / ‖b(t)‖² · b(t) − √((n+1)!) · r̂ ]</span></div><p>Vector field evaluated per pixel on the GPU · Bass drives radial expansion and beat pulses; mids bend topology; highs sharpen interference. Audio energy continuously morphs the field.</p></div>
