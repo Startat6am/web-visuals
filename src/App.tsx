@@ -34,7 +34,7 @@ const fragmentShader = [
 " float fieldEnergy=length(delta);",
 " float pulse=.035*sin(t*2.1)+uBass*.24+uBeat*.12;",
 " float audioMorph=uMorph;\n",
-" float breathing=sin(t*1.7+rr*3.0+a*2.0)*(.025+uMid*.11+uMorph*.10);\n",
+" float breathing=sin(t*1.7+radius*3.0+atan(p.y,p.x)*2.0)*(.025+uMid*.11+uMorph*.10);\n",
 " p+=boundedDelta.xy*(.16+uWarp*.12+uBass*.42+uMorph*.18);\n",
 " p+=normalize(p+vec2(.0001))*(breathing+uBeat*.16);",
 " float rr=length(p),a=atan(p.y,p.x);",
