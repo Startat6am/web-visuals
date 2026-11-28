@@ -52,7 +52,8 @@ export default function App(){
  const audioRef=useRef<any>(null),fileRef=useRef<HTMLInputElement>(null),audioEl=useRef<HTMLAudioElement>(null);
  const [mode,setMode]=useState<Mode>('singularity'),[playing,setPlaying]=useState(false),[fileName,setFileName]=useState('No audio source');
  const [params,setParams]=useState({scale:4.2,warp:1,density:1}),[metrics,setMetrics]=useState({bass:0,mid:0,high:0,energy:0});
- const [volume,setVolume]=useState(75),[time,setTime]=useState(0),[duration,setDuration]=useState(0),[ready,setReady]=useState(false),[recording,setRecording]=useState(false);\n const recorderRef=useRef<MediaRecorder|null>(null),chunksRef=useRef<Blob[]>([]);
+ const [volume,setVolume]=useState(75),[time,setTime]=useState(0),[duration,setDuration]=useState(0),[ready,setReady]=useState(false),[recording,setRecording]=useState(false);
+ const recorderRef=useRef<MediaRecorder|null>(null),chunksRef=useRef<Blob[]>([]);
  const onMetrics=useCallback((m:any)=>setMetrics(m),[]);
  const setupAudio=()=>{if(!audioEl.current||audioRef.current)return;const ctx=new AudioContext(),source=ctx.createMediaElementSource(audioEl.current),analyser=ctx.createAnalyser();analyser.fftSize=1024;analyser.smoothingTimeConstant=.82;source.connect(analyser);analyser.connect(ctx.destination);audioRef.current={ctx,analyser,source};};
  const toggle=async()=>{if(!audioEl.current)return;setupAudio();if(audioRef.current?.ctx.state==='suspended')await audioRef.current.ctx.resume();if(audioEl.current.paused){await audioEl.current.play();setPlaying(true);}else{audioEl.current.pause();setPlaying(false);}};
