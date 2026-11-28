@@ -1,18 +1,17 @@
-# FORM / Audio Visual Lab
+# ORBITAL — 4K Intro
 
-An experimental browser-based mathematical audio visualizer built with React, Three.js and custom GLSL shaders.
+A tiny procedural WebGL / GLSL demoscene experiment.
 
-## Run locally
+- Raymarched animated tunnel
+- Procedural geometry and lighting
+- Single-file visual, no external assets
+- Click the canvas to pause or resume
 
-```bash
+## Development
+
+```sh
 npm install
 npm run dev
 ```
 
-## Features
-- Three procedural field modes: radial singularity, wave displacement, vortex lattice
-- Real-time audio analysis with Web Audio API (audio stays in the browser)
-- GPU shader rendering with adjustable scale, warp and interference density
-- Responsive interface and fullscreen canvas
-
-The initial shader is a procedural interpretation of the supplied vector-field idea. The exact vector update equation is reserved for a follow-up implementation after the dimensions and meanings of r, r-hat, r-hat-z and n are specified.
+The source visual is intentionally kept in a single `index.html`.
