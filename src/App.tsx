@@ -69,11 +69,11 @@ const particleVertexShader = [
 "float factorial(float n){float f=1.;for(int i=1;i<=8;i++){if(float(i)<=n)f*=float(i);}return f;}",
 "vec3 field(vec3 r,float t){vec3 rh=r/max(length(r),.0001);vec3 b=cos(r*t+vec3(t,-1.,-1.));float nf=factorial(uN+1.);vec3 proj=(dot(rh,b)/max(dot(b,b),.0001))*b;return uK*rh.z*rh-(t/max(factorial(uN),.0001))*(2.*sqrt(nf)*proj-sqrt(nf)*rh);}",
 "void main(){float t=uTime*.35;vec3 p=position;vec3 f=field(p,t+aSeed*.3);float orbit=.16*sin(t*(.7+uMid*2.)+aSeed*19.);float angle=atan(p.y,p.x)+orbit*(.5+uWarp)+uBeat*.45;float radius=length(p.xy);vec2 radial=vec2(cos(angle),sin(angle));p.xy=radial*(radius+sin(t*1.3+aSeed*31.)*(.018+uBass*.12+uBeat*.09));p.xy+=f.xy*(.025+uWarp*.035+uMorph*.09);p.z+=f.z*.035+sin(t+aSeed*27.)*(.02+uHigh*.1);vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;float size=(1.1+uHigh*2.8+uBeat*3.5)*(1.0+(.5+.5*sin(aSeed*90.+t*2.))*1.8);gl_PointSize=clamp(size*(1.8/-mv.z),1.0,9.0);vEnergy=clamp(length(f)*.12+uBass*.5+uBeat*.5,0.,1.);vAlpha=.28+.55*(.5+.5*sin(aSeed*50.+t*1.4))+uMid*.2;}"
-].join('\\n');
+].join('\n');
 const particleFragmentShader = [
 "precision highp float;","varying float vAlpha;","varying float vEnergy;",
 "void main(){vec2 q=gl_PointCoord-.5;float d=length(q);if(d>.5)discard;float glow=exp(-d*15.);float core=smoothstep(.22,.02,d);vec3 gold=vec3(1.,.72,.39);vec3 violet=vec3(.48,.62,1.);vec3 col=mix(gold,violet,clamp(vEnergy*.8,0.,1.));gl_FragColor=vec4(col*(.35+glow*.9+core*.8),vAlpha*(1.-smoothstep(.2,.5,d)));}"
-].join('\\n');
+].join('\n');
 function Visualizer({audioRef,mode,params,onMetrics}:{audioRef:any;mode:Mode;params:{scale:number;warp:number;density:number;k:number;n:number;sensitivity:number};onMetrics:(m:any)=>void}){
  const host=useRef<HTMLDivElement>(null),state=useRef<any>({}),paramsRef=useRef(params);paramsRef.current=params;
  useEffect(()=>{
