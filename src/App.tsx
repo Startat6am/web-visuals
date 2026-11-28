@@ -36,21 +36,21 @@ const fragmentShader = [
 " float audioMorph=uMorph;\n",
 " float breathing=sin(t*1.7+radius*3.0+atan(p.y,p.x)*2.0)*(.025+uMid*.11+uMorph*.10);\n",
 " p+=boundedDelta.xy*(.16+uWarp*.12+uBass*.42+uMorph*.18);\n",
-" p+=normalize(p+vec2(.0001))*(breathing+uBeat*.16);",
+" p+=normalize(p+vec2(.0001))*(breathing+uBeat*.28);",
 " float rr=length(p),a=atan(p.y,p.x);",
-" float singularity=exp(-rr*rr*(2.5+uWarp*.5));",
-" float twist=(.32+uWarp*.8+uMorph*.75+uBeat*.65)*sin(a*(5.0+uHigh*5.0)-t*(1.1+uBass*2.0)+displacement*.35+uMid*2.0)*exp(-rr*(1.15-uBass*.25));",
+" float singularity=exp(-rr*rr*(1.5+uWarp*.35))* (0.65+0.35*sin(t*.31+organicA*5.0));",
+" float twist=(.65+uWarp*1.25+uMorph*1.4+uBeat*.9)*sin(a*(2.0+uHigh*3.0)-t*(.8+uBass*2.0)+displacement*.55+uMid*2.0+noise(p*1.7+t*.13)*2.4)*exp(-rr*(.72-uBass*.2));",
 " if(uMode<.5){p=vec2(cos(a+twist),sin(a+twist))*rr;p*=1.0+pulse*exp(-rr*2.);}",
 " else if(uMode<1.5){p+=.09*sin(p.yx*2.7+vec2(t+rr*2.0))*(1.0+uMid);}",
 " else{float swirl=(.8+uWarp)*exp(-rr*1.1);p=vec2(cos(a+swirl+displacement*.2),sin(a+swirl+displacement*.2))*rr;}",
 " rr=length(p);a=atan(p.y,p.x);",
 " float formulaContour=sin(fieldEnergy*(5.0+uBass*8.0)+displacement*(3.0+uMid*5.0)+t*(1.4+uHigh*3.0)+uBeat*4.0);",
 " float rings=sin((rr*(13.0+uBass*12.0+uMorph*5.0)+sin(a*(3.0+uMid*5.0)+t)*(.36+uHigh*.3)+singularity*(.9+uBeat*1.8)+formulaContour*(.13+uMorph*.12))*uDensity-t*(1.8+uHigh*2.8)+uBass*5.0+uBeat*3.0);",
-" float lattice=sin(p.x*(24.0+uHigh*18.0)+sin(p.y*(5.0+uMid*4.0)+t+boundedDelta.z)*(.7+uBass*.5))*sin(p.y*(24.0+uBass*16.0)+sin(p.x*5.0-t)*(.7+uBeat*.5));",
-" float moire=sin((p.x+p.y*(.23+uMid*.25))*(31.0+uHigh*22.0)+sin(p.y*(3.2+uBass*3.0)+t+displacement*.15)* (2.0+uBeat))*sin((p.y-p.x*.17)*(30.0+uMid*20.0));",
-" float field=abs(mix(rings,lattice,.28+uMid*.22));field=mix(field,abs(moire),.28);",
+" float organicA=noise(p*2.1+vec2(t*.19,-t*.13));",
+" vec2 flowWarp=vec2(noise(p*1.35+vec2(t*.17,-t*.11)),noise(p*1.55+vec2(-t*.12,t*.16)))-.5;",
+" float organicB=noise((p+flowWarp*(.8+uMorph*1.8+uBass))*3.8-vec2(t*.23,t*.17));",\n" float field=abs(sin((organicA*.9+organicB*.65+formulaContour*.22+twist*.18)*(7.0+uDensity*5.0)+t*.7));",
 " float lines=smoothstep(.72-uBass*.22-uBeat*.18,.97-uHigh*.12,field);",
-" float fine=pow(max(0.0,1.0-abs(sin((rr*(39.0+uHigh*35.0)+twist*(5.0+uMid*5.0)+fieldEnergy*(.3+uBass*.5))*uDensity+uBeat*4.0))),10.0);",
+" float fine=pow(max(0.0,1.0-abs(sin((organicB*8.0+organicA*4.0+twist*2.0+fieldEnergy*(.3+uBass*.5))*uDensity+uBeat*4.0))),8.0);",
 " float hole=smoothstep(.20+pulse,.16+pulse,rr+singularity*.035+abs(displacement)*.025);",
 " float glow=exp(-abs(rings)*7.0)*(.12+uHigh*.6);",
 " float formulaGlow=exp(-abs(formulaContour)*5.0)*(.08+fieldEnergy*.035);",
@@ -68,7 +68,7 @@ const particleVertexShader = [
 "precision highp float;","uniform float uTime,uBass,uMid,uHigh,uMorph,uBeat,uWarp,uK,uN;","attribute float aSeed;","varying float vAlpha;","varying float vEnergy;",
 "float factorial(float n){float f=1.;for(int i=1;i<=8;i++){if(float(i)<=n)f*=float(i);}return f;}",
 "vec3 field(vec3 r,float t){vec3 rh=r/max(length(r),.0001);vec3 b=cos(r*t+vec3(t,-1.,-1.));float nf=factorial(uN+1.);vec3 proj=(dot(rh,b)/max(dot(b,b),.0001))*b;return uK*rh.z*rh-(t/max(factorial(uN),.0001))*(2.*sqrt(nf)*proj-sqrt(nf)*rh);}",
-"void main(){float t=uTime*.35;vec3 p=position;vec3 f=field(p,t+aSeed*.3);float orbit=.16*sin(t*(.7+uMid*2.)+aSeed*19.);float angle=atan(p.y,p.x)+orbit*(.5+uWarp)+uBeat*.45;float radius=length(p.xy);vec2 radial=vec2(cos(angle),sin(angle));p.xy=radial*(radius+sin(t*1.3+aSeed*31.)*(.018+uBass*.12+uBeat*.09));p.xy+=f.xy*(.025+uWarp*.035+uMorph*.09);p.z+=f.z*.035+sin(t+aSeed*27.)*(.02+uHigh*.1);vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;float size=(1.1+uHigh*2.8+uBeat*3.5)*(1.0+(.5+.5*sin(aSeed*90.+t*2.))*1.8);gl_PointSize=clamp(size*(1.8/-mv.z),1.0,9.0);vEnergy=clamp(length(f)*.12+uBass*.5+uBeat*.5,0.,1.);vAlpha=.28+.55*(.5+.5*sin(aSeed*50.+t*1.4))+uMid*.2;}"
+"void main(){float t=uTime*.35;vec3 p=position;vec3 f=field(p,t+aSeed*.3);float orbit=1.1*sin(t*(.31+uMid*1.4)+aSeed*19.)+.55*sin(t*.17+aSeed*37.);float angle=atan(p.y,p.x)+orbit*(.8+uWarp*.8)+uBeat*.9+f.z*.22;float radius=length(p.xy);vec2 radial=vec2(cos(angle),sin(angle));float breathing=sin(t*.43+aSeed*31.+f.x*1.7)*(.12+uBass*.22+uBeat*.18);p.xy=radial*(radius+breathing);p.xy+=f.xy*(.16+uWarp*.14+uMorph*.32)+vec2(sin(t*.21+aSeed*13.),cos(t*.19+aSeed*17.))*(.08+uMorph*.12);p.z+=f.z*.14+sin(t*.37+aSeed*27.)*(.12+uHigh*.22);vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;float size=(1.1+uHigh*2.8+uBeat*3.5)*(1.0+(.5+.5*sin(aSeed*90.+t*2.))*1.8);gl_PointSize=clamp(size*(1.8/-mv.z),1.0,9.0);vEnergy=clamp(length(f)*.12+uBass*.5+uBeat*.5,0.,1.);vAlpha=.28+.55*(.5+.5*sin(aSeed*50.+t*1.4))+uMid*.2;}"
 ].join('\n');
 const particleFragmentShader = [
 "precision highp float;","varying float vAlpha;","varying float vEnergy;",
@@ -80,7 +80,7 @@ function Visualizer({audioRef,mode,params,onMetrics}:{audioRef:any;mode:Mode;par
   if(!host.current)return;const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
   const renderer=new THREE.WebGLRenderer({antialias:false,alpha:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));host.current.appendChild(renderer.domElement);
   const uniforms:any={uTime:{value:0},uResolution:{value:new THREE.Vector2(1,1)},uBass:{value:0},uMid:{value:0},uHigh:{value:0},uScale:{value:4.2},uWarp:{value:1},uDensity:{value:1},uMode:{value:0},uK:{value:1.0},uN:{value:2.0},uMorph:{value:0},uBeat:{value:0},uColorA:{value:new THREE.Color('#a77a4a')},uColorB:{value:new THREE.Color('#f0c58a')}};
-  const mat=new THREE.ShaderMaterial({vertexShader,fragmentShader,uniforms});const plane=new THREE.Mesh(new THREE.PlaneGeometry(2,2),mat);scene.add(plane);const particleCount=110*110,positions=new Float32Array(particleCount*3),seeds=new Float32Array(particleCount);for(let i=0;i<particleCount;i++){const x=(i%110)/109*2-1,y=Math.floor(i/110)/109*2-1;positions[i*3]=x*.92;positions[i*3+1]=y*.92;positions[i*3+2]=.12;seeds[i]=Math.random();}const particleGeometry=new THREE.BufferGeometry();particleGeometry.setAttribute('position',new THREE.BufferAttribute(positions,3));particleGeometry.setAttribute('aSeed',new THREE.BufferAttribute(seeds,1));const particleMaterial=new THREE.ShaderMaterial({vertexShader:particleVertexShader,fragmentShader:particleFragmentShader,uniforms,transparent:true,depthTest:false,blending:THREE.AdditiveBlending});const particles=new THREE.Points(particleGeometry,particleMaterial);particles.visible=false;scene.add(particles);
+  const mat=new THREE.ShaderMaterial({vertexShader,fragmentShader,uniforms});const plane=new THREE.Mesh(new THREE.PlaneGeometry(2,2),mat);scene.add(plane);const particleCount=110*110,positions=new Float32Array(particleCount*3),seeds=new Float32Array(particleCount);for(let i=0;i<particleCount;i++){const radius=Math.sqrt(Math.random())*.95,angle=Math.random()*Math.PI*2;positions[i*3]=Math.cos(angle)*radius;positions[i*3+1]=Math.sin(angle)*radius;positions[i*3+2]=(Math.random()-.5)*.45;seeds[i]=Math.random();}const particleGeometry=new THREE.BufferGeometry();particleGeometry.setAttribute('position',new THREE.BufferAttribute(positions,3));particleGeometry.setAttribute('aSeed',new THREE.BufferAttribute(seeds,1));const particleMaterial=new THREE.ShaderMaterial({vertexShader:particleVertexShader,fragmentShader:particleFragmentShader,uniforms,transparent:true,depthTest:false,blending:THREE.AdditiveBlending});const particles=new THREE.Points(particleGeometry,particleMaterial);particles.visible=false;scene.add(particles);
   const resize=()=>{const w=host.current?.clientWidth||1,h=host.current?.clientHeight||1;renderer.setSize(w,h,false);uniforms.uResolution.value.set(w*renderer.getPixelRatio(),h*renderer.getPixelRatio());};
   const ro=new ResizeObserver(resize);ro.observe(host.current);resize();const clock=new THREE.Clock();let raf=0,frame=0,previousBass=0,beatPulse=0;const frequencyData=new Uint8Array(512);
   const draw=()=>{raf=requestAnimationFrame(draw);const t=clock.getElapsedTime();uniforms.uTime.value=t;const an=audioRef.current?.analyser;
