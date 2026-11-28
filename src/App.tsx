@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Activity, AudioLines, Camera, CircleHelp, CircleStop, Expand, Pause, Play, RotateCcw, SlidersHorizontal, Sparkles, Upload, Video, Volume2, Waves } from 'lucide-react';
+import { Activity, AudioLines, Camera, CircleHelp, CircleStop, Expand, Mic, MicOff, Pause, Play, RotateCcw, SlidersHorizontal, Sparkles, Upload, Video, Volume2, Waves } from 'lucide-react';
 
 type Mode = 'singularity' | 'ripple' | 'vortex';
 const vertexShader = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }';
@@ -52,11 +52,16 @@ export default function App(){
  const audioRef=useRef<any>(null),fileRef=useRef<HTMLInputElement>(null),audioEl=useRef<HTMLAudioElement>(null);
  const [mode,setMode]=useState<Mode>('singularity'),[playing,setPlaying]=useState(false),[fileName,setFileName]=useState('No audio source');
  const [params,setParams]=useState({scale:4.2,warp:1,density:1}),[metrics,setMetrics]=useState({bass:0,mid:0,high:0,energy:0});
- const [volume,setVolume]=useState(75),[time,setTime]=useState(0),[duration,setDuration]=useState(0),[ready,setReady]=useState(false),[recording,setRecording]=useState(false);
+ const [volume,setVolume]=useState(75),[time,setTime]=useState(0),[duration,setDuration]=useState(0),[ready,setReady]=useState(false),[recording,setRecording]=useState(false),[micOn,setMicOn]=useState(false);
  const recorderRef=useRef<MediaRecorder|null>(null),chunksRef=useRef<Blob[]>([]);
  const onMetrics=useCallback((m:any)=>setMetrics(m),[]);
- const setupAudio=()=>{if(!audioEl.current||audioRef.current)return;const ctx=new AudioContext(),source=ctx.createMediaElementSource(audioEl.current),analyser=ctx.createAnalyser();analyser.fftSize=1024;analyser.smoothingTimeConstant=.82;source.connect(analyser);analyser.connect(ctx.destination);audioRef.current={ctx,analyser,source};};
- const toggle=async()=>{if(!audioEl.current)return;setupAudio();if(audioRef.current?.ctx.state==='suspended')await audioRef.current.ctx.resume();if(audioEl.current.paused){await audioEl.current.play();setPlaying(true);}else{audioEl.current.pause();setPlaying(false);}};
+ const setupAudio=()=>{if(!audioEl.current||audioRef.current)return;const ctx=new AudioContext(),source=ctx.createMediaElementSource(audioEl.current),analyser=ctx.createAnalyser(),recordingDestination=ctx.createMediaStreamDestination();analyser.fftSize=1024;analyser.smoothingTimeConstant=.82;source.connect(analyser);analyser.connect(ctx.destination);analyser.connect(recordingDestination);audioRef.current={ctx,analyser,source,recordingDestination};};
+ const toggleMic=async()=>{if(micOn){const current=audioRef.current;current?.micStream?.getTracks().forEach((t:MediaStreamTrack)=>t.stop());current?.source?.disconnect();await current?.ctx?.close();audioRef.current=null;setMicOn(false);return;}
+  try{if(audioRef.current){audioRef.current.micStream?.getTracks().forEach((t:MediaStreamTrack)=>t.stop());await audioRef.current.ctx?.close();audioRef.current=null;}
+   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});const ctx=new AudioContext(),source=ctx.createMediaStreamSource(stream),analyser=ctx.createAnalyser();analyser.fftSize=1024;analyser.smoothingTimeConstant=.82;source.connect(analyser);audioRef.current={ctx,source,analyser,micStream:stream};await ctx.resume();setMicOn(true);
+  }catch(e){alert('Не удалось получить доступ к микрофону. Проверьте разрешение браузера и HTTPS.');}
+ };
+ const toggle=async()=>{if(!audioEl.current)return;if(micOn){const current=audioRef.current;current?.micStream?.getTracks().forEach((t:MediaStreamTrack)=>t.stop());await current?.ctx?.close();audioRef.current=null;setMicOn(false);}setupAudio();if(audioRef.current?.ctx.state==='suspended')await audioRef.current.ctx.resume();if(audioEl.current.paused){await audioEl.current.play();setPlaying(true);}else{audioEl.current.pause();setPlaying(false);}};
  const load=(f?:File)=>{if(!f)return;audioEl.current!.src=URL.createObjectURL(f);audioEl.current!.load();setFileName(f.name);setReady(true);setPlaying(false);};
  useEffect(()=>{const el=audioEl.current!;const tick=()=>setTime(el.currentTime),meta=()=>setDuration(el.duration||0),end=()=>setPlaying(false);el.addEventListener('timeupdate',tick);el.addEventListener('loadedmetadata',meta);el.addEventListener('ended',end);return()=>{el.removeEventListener('timeupdate',tick);el.removeEventListener('loadedmetadata',meta);el.removeEventListener('ended',end);};},[]);
  useEffect(()=>{if(audioEl.current)audioEl.current.volume=volume/100;},[volume]);
@@ -66,7 +71,7 @@ export default function App(){
  const toggleRecording=()=>{const canvas=document.querySelector('.visual-canvas canvas') as HTMLCanvasElement|null;if(!canvas)return;
   if(recording){recorderRef.current?.stop();setRecording(false);return;}
   if(!('MediaRecorder' in window)||!canvas.captureStream){alert('Запись видео не поддерживается этим браузером. Попробуйте Chrome или Edge.');return;}
-  const stream=canvas.captureStream(60);const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  const stream=canvas.captureStream(60);const audioTracks=audioRef.current?.recordingDestination?.stream?.getAudioTracks?.()||[];audioTracks.forEach((track:MediaStreamTrack)=>stream.addTrack(track));const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
   const recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);chunksRef.current=[];
   recorder.ondataavailable=e=>{if(e.data.size)chunksRef.current.push(e.data);};
   recorder.onstop=()=>{const blob=new Blob(chunksRef.current,{type:recorder.mimeType||'video/webm'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='form-visual.webm';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);stream.getTracks().forEach(t=>t.stop());};
@@ -85,6 +90,7 @@ export default function App(){
    <div className="section-label audio-heading"><span>AUDIO INPUT</span><span className="live-tag">LIVE</span></div>
    <button className="upload-card" onClick={()=>fileRef.current?.click()}><i><Upload size={18}/></i><span><b>{ready?fileName:'Drop a track here'}</b><small>{ready?'Audio loaded · ready to play':'or browse files · MP3 / WAV / OGG'}</small></span><span>＋</span></button>
    <input ref={fileRef} type="file" accept="audio/*" hidden onChange={e=>load(e.target.files?.[0])}/>
+   <button className={"mic-button "+(micOn?"mic-active":"")} onClick={toggleMic}><span>{micOn?<MicOff size={15}/>:<Mic size={15}/>}</span>{micOn?"MICROPHONE ACTIVE":"USE MICROPHONE"}<small>{micOn?"Click to disconnect":"Live audio input · browser permission required"}</small></button>
    <div className="audio-player"><button className="play-button" onClick={toggle} disabled={!ready}>{playing?<Pause size={17}/>:<Play size={17}/>}</button><div className="track-info"><div className="track-top"><span>{playing?'PLAYING NOW':ready?'READY TO PLAY':'AUDIO ENGINE IDLE'}</span><span>{fmt(time)} / {fmt(duration)}</span></div><input className="seek" type="range" min="0" max={duration||1} value={Math.min(time,duration||1)} onChange={e=>{audioEl.current!.currentTime=Number(e.target.value)}}/></div></div>
    <div className="volume-row"><Volume2 size={15}/><input type="range" min="0" max="100" value={volume} onChange={e=>setVolume(Number(e.target.value))}/><span>{volume}%</span></div>
    <div className="section-label controls-heading"><span>PARAMETERS</span><button className="text-button" onClick={()=>setParams({scale:4.2,warp:1,density:1})}><RotateCcw size={12}/> RESET</button></div>
