@@ -70,7 +70,7 @@ export default function App(){
  const toggleRecording=()=>{const canvas=document.querySelector('.visual-canvas canvas') as HTMLCanvasElement|null;if(!canvas)return;
   if(recording){recorderRef.current?.stop();setRecording(false);return;}
   if(!('MediaRecorder' in window)||!canvas.captureStream){alert('Запись видео не поддерживается этим браузером. Попробуйте Chrome или Edge.');return;}
-  const stream=canvas.captureStream(60);const audioTracks=audioRef.current?.recordingDestination?.stream?.getAudioTracks?.()||[];audioTracks.forEach((track:MediaStreamTrack)=>stream.addTrack(track));const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  const stream=canvas.captureStream(60);const audioTracks=[...(audioRef.current?.recordingDestination?.stream?.getAudioTracks?.()||[]),...(audioRef.current?.micStream?.getAudioTracks?.()||[])];audioTracks.forEach((track:MediaStreamTrack)=>stream.addTrack(track));const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
   const recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);chunksRef.current=[];
   recorder.ondataavailable=e=>{if(e.data.size)chunksRef.current.push(e.data);};
   recorder.onstop=()=>{const blob=new Blob(chunksRef.current,{type:recorder.mimeType||'video/webm'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='form-visual.webm';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);stream.getTracks().forEach(t=>t.stop());};
